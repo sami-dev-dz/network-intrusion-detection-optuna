@@ -29,9 +29,17 @@ Projet de Data Mining (4e année Génie Logiciel, Université de Béjaïa) porta
 
 Sur le jeu de test isolé (18 472 flux), XGBoost Random Search obtient **91,99 %** d'accuracy, **0,9175** de F1, **94,66 %** de rappel, **0,9824** de ROC-AUC et **10,38 %** de FPR (~2,3 µs/flux).
 
-### 2. Extension (LightGBM, variables dérivées, budget égal 24 essais, CV 2×5 plis)
+### 2. Extension (LightGBM, HistGradientBoosting, Extra Trees, budget égal 24 essais, CV 2×5 plis)
 
-En ajoutant des ratios réseau (`tcp_handshake_ratio`, `bytes_ratio`, `load_ratio`, `log1p`, 60 variables retenues) et LightGBM à budget égal (24 évaluations par méthode), la comparaison sur 10 plis (validation croisée répétée 2×5) avec test de Wilcoxon donne **LightGBM (Optuna TPE)** comme meilleur modèle (`F1 = 0,9185 ± 0,0028`, significativement meilleur que toutes les variantes XGBoost, $p < 0,05$).
+Trois nouveaux algorithmes ont été ajoutés aux baselines sur le jeu enrichi (ratios réseau `tcp_handshake_ratio`, `bytes_ratio`, `load_ratio`, `log1p`, 60 variables retenues) :
+
+| Modèle ajouté (Baseline, CV 5 plis) | Accuracy | Précision | Rappel | F1 (moy. ± std) | ROC-AUC | Temps (s) |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| LightGBM | 0,9183 | 0,8866 | 0,9476 | 0,9161 ± 0,0021 | 0,9809 | 3,91 |
+| HistGradientBoosting | 0,9173 | 0,8853 | 0,9471 | 0,9151 ± 0,0022 | 0,9804 | 10,81 |
+| Extra Trees | 0,9118 | 0,8911 | 0,9259 | 0,9081 ± 0,0021 | 0,9727 | 11,29 |
+
+À budget égal (24 évaluations par méthode sur XGBoost et LightGBM), la comparaison sur 10 plis (validation croisée répétée 2×5) avec test de Wilcoxon donne **LightGBM (Optuna TPE)** comme modèle champion (`F1 = 0,9185 ± 0,0028`, significativement meilleur que toutes les variantes XGBoost, $p < 0,05$, et équivalent à l'Ensemble Soft-Voting XGB+LGBM qui obtient `0,9184 ± 0,0026`, $p = 0,6250$).
 
 | Jeu de test (LightGBM Optuna TPE) | Seuil | Accuracy | Précision | Rappel | F1 | FPR | ROC-AUC |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
