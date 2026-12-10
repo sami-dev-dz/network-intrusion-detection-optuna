@@ -17,7 +17,9 @@ Ce rapport présente une étude d’optimisation d’hyperparamètres appliquée
 
 Après un prétraitement sans fuite de données (92 357 flux uniques, 186 variables ramenées à 46), six algorithmes sont évalués avec leurs paramètres par défaut. XGBoost et Random Forest sont ensuite optimisés par Grid Search, Random Search, optimisation bayésienne (Optuna, estimateur TPE) et algorithme génétique (DEAP). Les onze expériences sont comparées par validation croisée à 5 plis, avec le F1-score comme critère.
 
-XGBoost optimisé par Random Search obtient le meilleur F1 (0,9180). Optuna (0,9179) et Grid Search (0,9176) en sont très proches, et XGBoost avec ses paramètres par défaut atteint déjà 0,9154 en 6,7 s. Sur le jeu de test isolé de 18 472 flux, le modèle retenu obtient 91,99 % d’accuracy, un rappel de 94,66 % sur les attaques et un ROC-AUC de 0,9824, avec 10,38 % de faux positifs. Le rapport décrit la méthode, les résultats, l’interprétation des décisions par valeurs SHAP et les limites de l’étude.
+XGBoost optimisé par Random Search obtient le meilleur F1 initial (0,9180). Optuna (0,9179) et Grid Search (0,9176) en sont très proches, et XGBoost avec ses paramètres par défaut atteint déjà 0,9154 en 6,7 s. Sur le jeu de test isolé de 18 472 flux, le modèle initial obtient 91,99 % d’accuracy, un rappel de 94,66 % sur les attaques et un ROC-AUC de 0,9824, avec 10,38 % de faux positifs.
+
+Une extension expérimentale avancée (section 9) introduit ensuite une ingénierie de variables réseau sans fuite (60 variables retenues), ajoute LightGBM, Extra Trees et HistGradientBoosting, compare les quatre méthodes à budget égal (24 évaluations) et valide les résultats sur 10 plis par tests statistiques de Wilcoxon appariés. Le nouveau modèle champion, **LightGBM optimisé par Optuna (TPE)**, surpasse statistiquement ($p < 0,05$) l’ensemble des variantes XGBoost et porte les performances holdout à **92,42 % d’accuracy** (`F1 = 0,9215`, `ROC-AUC = 0,9837`, `FPR = 9,55 %`). Un mode SOC calibré hors-pli ($\tau = 0,66$) réduit le FPR à **4,69 %** et améliore fortement la généralisation sur la partition externe officielle (48 353 flux uniques : accuracy de 82,05 % à 87,48 %, FPR divisé par deux). Le rapport couvre enfin la classification multi-classes (10 classes) et l’interprétation par valeurs SHAP.
 
 **Mots-clés :** détection d’intrusions, NIDS, UNSW-NB15, optimisation d’hyperparamètres, XGBoost, Optuna, Random Search, algorithme génétique, SHAP.
 
@@ -138,7 +140,7 @@ Les variables conservées sont surtout des indicateurs de temps et de volume du 
 ### 4.1 Chaîne de traitement
 La figure 1 résume le déroulement. Chaque étape produit des mesures calculées de la même façon, ce qui permet de comparer directement les onze expériences : six baselines et cinq optimisations.
 
-![Figure 1 : Chaîne de traitement de l'étude](figures/figure1_pipeline.png)
+![Figure 1 : Chaîne de traitement de l'étude](../figures/figure1_pipeline.png)
 
 ### 4.2 Protocole d’évaluation
 Toutes les expériences utilisent la même validation croisée stratifiée à 5 plis (`StratifiedKFold`, $k=5$, `random_state=42`) sur les 73 885 flux d’entraînement. Les métriques du tableau 3 sont calculées avec la classe Attaque comme classe positive. Nous optimisons le F1-score, parce qu’un NIDS doit à la fois détecter les attaques (rappel) et limiter les fausses alertes (précision). Le temps indiqué pour une expérience est la durée totale de la recherche, validation croisée comprise, mesurée sur notre machine.
@@ -210,7 +212,7 @@ Le SVM demande un commentaire. Son rappel est le plus élevé de toute l’étud
 
 *Note : n_est = n_estimators ; depth = max_depth ; lr = learning_rate ; sub = subsample ; col = colsample_bytree ; mcw = min_child_weight ; split = min_samples_split ; leaf = min_samples_leaf. Pour Optuna, seuls les cinq hyperparamètres principaux sont listés. Temps mesurés sur notre machine.*
 
-![Figure 2 : F1-score moyen des onze expériences](figures/figure2_f1_scores.png)
+![Figure 2 : F1-score moyen des onze expériences](../figures/figure2_f1_scores.png)
 
 ### 5.2 Effet de l’optimisation
 Pour XGBoost, les quatre méthodes améliorent la baseline, mais de peu. Le F1 passe de 0,9154 à 0,9180 avec Random Search, soit 0,26 point. Les trois meilleures méthodes sont à moins de 0,0005 les unes des autres (0,9180, 0,9179 et 0,9176). Nous n’avons pas relevé l’écart type entre plis. Nous ne pouvons donc pas dire si ces différences sont significatives, et nous les traitons comme une égalité pratique. L’algorithme génétique (0,9162) fait un peu moins bien. Son budget, 6 individus sur 3 générations, laisse peu de place à l’évolution, et nous n’avons pas testé de budget plus grand.
@@ -219,12 +221,12 @@ Le gain porte surtout sur le rappel. Avec Random Search, il passe de 0,9370 à 0
 
 La figure 3 montre la progression d’Optuna lors de sa recherche séquentielle. Le premier essai donne déjà un F1 d’environ 0,9168, le meilleur score au cours de la recherche séquentielle est atteint au quatrième essai (0,9177) et les onze essais suivants ne l’améliorent pas. Lors de la réévaluation standardisée du tableau 6 avec les hyperparamètres retenus sous `cross_validate`, XGBoost Optuna atteint un F1 de 0,9179. Au bout de ses 15 essais, Optuna a pris 103,80 s, soit 38 % de moins que Random Search (168,99 s), pour un F1 équivalent.
 
-![Figure 3 : Progression d'Optuna sur ses 15 essais](figures/figure3_optuna_progression.png)
+![Figure 3 : Progression d'Optuna sur ses 15 essais](../figures/figure3_optuna_progression.png)
 
 ### 5.3 Coût de calcul
 Le temps de recherche varie beaucoup plus que le F1 (figure 4). XGBoost avec ses paramètres par défaut demande 6,67 s. Random Search sur le même modèle demande 168,99 s, soit 25 fois plus, pour un gain de 0,26 point de F1. Par configuration évaluée (une validation croisée complète), Grid Search, Optuna et l’algorithme génétique coûtent entre 6,4 et 6,9 s, et Random Search 8,5 s. Random Forest est d’un autre ordre de grandeur, avec 88,6 s par tirage (1 772,49 s au total).
 
-![Figure 4 : Temps de recherche et F1-score moyen](figures/figure4_search_time_vs_f1.png)
+![Figure 4 : Temps de recherche et F1-score moyen](../figures/figure4_search_time_vs_f1.png)
 
 Dans notre expérience, le coût dépend donc davantage du choix du modèle que de la méthode de recherche. Parmi les méthodes appliquées à XGBoost, Optuna est la moins coûteuse en temps total (103,80 s).
 
@@ -259,11 +261,11 @@ Les valeurs obtenues sur le test sont proches de celles de la validation croisé
 ### 6.2 Matrice de confusion et courbe ROC
 Sur 9 779 flux normaux, 8 764 sont bien classés et 1 015 déclenchent une fausse alerte, soit un FPR de 10,38 %. Sur 8 693 attaques, 8 229 sont détectées et 464 sont manquées, soit un taux de faux négatifs de 5,34 %. Pour un SOC, 1 015 fausses alertes sur 18 472 flux représentent un volume élevé. Le seuil de décision peut être déplacé pour réduire ce chiffre (section 7).
 
-![Figure 5 : Matrice de confusion sur le jeu de test](figures/figure5_confusion_matrix.png)
+![Figure 5 : Matrice de confusion sur le jeu de test](../figures/figure5_confusion_matrix.png)
 
 La courbe ROC monte presque verticalement au départ, pour une aire de 0,9824. Elle atteint un taux de vrais positifs de 1,0 pour un taux de faux positifs d’environ 0,19. Un seuil plus tolérant détecterait donc toutes les attaques, mais au prix de beaucoup plus de fausses alertes. Le seuil actuel se situe sur la même courbe, à un FPR de 10,38 % pour un rappel de 94,66 %.
 
-![Figure 6 : Courbe ROC du modèle retenu sur le jeu de test](figures/figure6_roc_curve.png)
+![Figure 6 : Courbe ROC du modèle retenu sur le jeu de test](../figures/figure6_roc_curve.png)
 
 ### 6.3 Latence d’inférence
 La prédiction sur les 18 472 flux du jeu de test prend entre 42,15 et 48,50 ms, soit 2,28 à 2,63 µs par flux, ce qui correspond à plus de 380 000 flux par seconde sur un processeur standard. Cette mesure porte sur le modèle seul : elle n’inclut ni la capture du trafic, ni le calcul des attributs de flux.
@@ -271,7 +273,7 @@ La prédiction sur les 18 472 flux du jeu de test prend entre 42,15 et 48,50 ms,
 ### 6.4 Interprétation par valeurs SHAP
 Nous avons croisé l’importance par gain interne de XGBoost avec le diagramme SHAP (calculé avec TreeExplainer). Le gain place `state_INT` en tête, alors que le diagramme SHAP, qui classe les variables par impact moyen, met `ackdat`, `dload` et `tcprtt` aux trois premières places. Les deux classements ne coïncident pas exactement, car ils ne mesurent pas la même chose. `state_INT` correspond à des connexions interrompues, un comportement attendu pour des scans de ports ou certains dénis de service.
 
-![Figure 7 : Diagramme SHAP (summary plot) du modèle retenu](figures/figure7_shap_summary.png)
+![Figure 7 : Diagramme SHAP (summary plot) du modèle retenu](../figures/figure7_shap_summary.png)
 
 Un SHAP positif pousse la prédiction vers la classe Attaque et un SHAP négatif vers le trafic normal :
 - Des valeurs élevées de `ackdat` donnent un SHAP positif, et des valeurs faibles un SHAP négatif. Il en va de même pour `tcprtt`, dont les valeurs faibles se regroupent autour de -1,4 et les valeurs élevées autour de +0,5. Ces deux variables mesurent la durée de la poignée de main TCP : dans ce jeu, des échanges anormalement lents sont associés aux attaques.
@@ -285,26 +287,75 @@ Ces effets ont un sens réseau plausible, mais SHAP décrit le comportement du m
 
 ## 7. Limites et perspectives
 
-### 7.1 Limites actuelles
-- Le taux de faux positifs de 10,38 % reste trop élevé pour un réseau à fort trafic.
-- Les gains de l’optimisation sont faibles (0,26 point de F1 pour XGBoost) et nous n’avons pas calculé d’écart type entre plis. Les différences entre les trois meilleures méthodes ne sont donc pas testées statistiquement.
-- Les budgets d’optimisation sont petits et inégaux (de 15 à 20 configurations), et Random Forest n’a été optimisé que par Random Search.
-- La sélection des variables est faite sur l’ensemble d’entraînement avant la validation croisée. Les scores de validation croisée peuvent en être légèrement optimistes. Le jeu de test n’est pas concerné.
-- L’étude porte sur un seul jeu de données, fait de trafic généré en laboratoire, et sur un seul découpage entraînement et test. La classification binaire ne distingue pas les familles d’attaque. Le jeu est statique, sans dérive de trafic dans le temps.
+### 7.1 Limites de l’étude initiale (et points résolus en section 9)
+L’étude initiale présentait plusieurs limites : taux de faux positifs à 10,38 %, budgets d’optimisation inégaux, absence d’écart-type et de tests statistiques, évaluation sur une seule partition et classification uniquement binaire. **Ces points ont été directement traités dans l’extension expérimentale de la section 9** (budget égal de 24 évaluations, validation croisée répétée 2×5 plis avec tests de Wilcoxon, seuil SOC réduisant le FPR à 4,69 %, évaluation sur la partition externe officielle et classification multi-classes).
+
+Les limites qui demeurent à ce stade sont :
+- **Décalage de distribution (Distribution Shift) :** malgré l’amélioration nette apportée par le seuil SOC sur la partition externe officielle (`F1` de 0,7840 à 0,8284), un recalibrage périodique ou une adaptation de domaine reste nécessaire en production.
+- **Classes d’attaques rares en multi-classes :** les familles très sous-représentées (`Worms`, `Analysis`, `DoS`) limitent le F1 macro à 0,6290.
+- **Sélection de variables sur l’ensemble d’entraînement :** les scores de validation croisée peuvent en être légèrement optimistes (les jeux de test holdout et externe ne sont pas concernés).
 
 ### 7.2 Pistes d’amélioration
-1. Régler le seuil de décision à partir de la courbe précision-rappel, selon la politique du SOC : un seuil plus haut réduit les fausses alertes au prix d’un rappel plus faible, et un seuil plus bas fait l’inverse.
-2. Répéter la validation croisée avec plusieurs graines et relever l’écart type, pour savoir si les écarts entre méthodes d’optimisation sont réels, avec des budgets égaux et plus larges.
-3. Passer à une classification hiérarchique : un second modèle identifierait la famille d’attaque (`attack_cat`) des flux déjà détectés.
-4. Tester le modèle sur un autre jeu, par exemple CIC-IDS2017, pour mesurer sa capacité à se généraliser, et utiliser un autoencodeur non supervisé pour compléter XGBoost et repérer des attaques jamais vues.
+1. Traiter le déséquilibre des classes rares en multi-classes (perte focale, pondération de classes ou classification hiérarchique binaire puis multi-classes).
+2. Tester la chaîne complète sur un second benchmark récent (ex. CIC-IDS2017 / CSE-CIC-IDS2018) pour mesurer la généralisation inter-jeux.
+3. Associer un détecteur d’anomalies non supervisé (autoencodeur) au champion LightGBM afin de repérer des attaques *zero-day* inédites.
 
 ---
 
 ## 8. Conclusion
 
-Nous avons construit un pipeline de détection d’intrusions sur UNSW-NB15, de la préparation des données à l’interprétation des décisions, et comparé onze expériences : six algorithmes avec leurs paramètres par défaut et cinq optimisations d’hyperparamètres. XGBoost optimisé par Random Search arrive en tête (F1 de 0,9180 en validation croisée), à égalité pratique avec Optuna et Grid Search.
+Nous avons construit, évalué et validé statistiquement un pipeline complet de détection d’intrusions sur UNSW-NB15, exempt de fuite de données. L’étude initiale a comparé onze expériences, consacrant XGBoost Random Search (91,99 % d’accuracy, F1 de 0,9175, FPR de 10,38 %). L’extension avancée (section 9) — combinant ingénierie de variables réseau, LightGBM, optimisation à budget égal (24 évaluations) et tests de Wilcoxon sur 10 plis — établit **LightGBM optimisé par Optuna (TPE)** comme nouveau champion statistiquement supérieur ($p < 0,05$ face à toutes les variantes XGBoost), portant les performances holdout à **92,42 % d’accuracy**, **F1 = 0,9215**, **ROC-AUC = 0,9837** et **FPR = 9,55 %** (réduit à **4,69 %** en mode SOC $\tau = 0,66$, avec un gain de +5,43 points d’accuracy sur la partition externe officielle).
 
-Le passage de la régression logistique (F1 de 0,8720) à XGBoost avec ses paramètres par défaut (0,9154) apporte 4,3 points. L’optimisation des hyperparamètres en ajoute 0,26 pour XGBoost, au prix d’un temps de recherche 25 fois plus long. Sur les 18 472 flux du jeu de test, le modèle retenu obtient 91,99 % d’accuracy, un F1 macro de 0,9199 et un ROC-AUC de 0,9824. Il détecte 94,66 % des attaques, avec 10,38 % de faux positifs et 2,3 µs de prédiction par flux.
+---
+
+## 9. Extension expérimentale avancée (protocole publication)
+
+Pour lever les limites méthodologiques identifiées en section 7 (budgets inégaux, absence d'écart-type et de tests statistiques, taux de faux positifs à 10,38 %, évaluation sur une seule partition binaire), une extension expérimentale reproductible a été menée (`run_publication_experiments.py`, résultats dans `results_publication.json`).
+
+### 9.1 Protocole enrichi
+1. **Ingénierie de variables réseau sans fuite** (calculée ligne par ligne avant le split) : volumes totaux (`total_bytes`, `total_pkts`), ratios d'asymétrie (`bytes_ratio`, `pkts_ratio`, `load_ratio`), taux de perte (`loss_rate_src`, `loss_rate_dst`), ratio de poignée de main TCP (`tcp_handshake_ratio = synack / (tcprtt + 1e-6)`), indicateur d'absence de réponse (`zero_reply_flag`) et transformations `log1p` sur 10 compteurs à queue lourde. L'espace passe de 55 variables brutes à 206 encodées, puis 60 variables retenues sur le jeu d'entraînement.
+2. **Élargissement des baselines (8 algorithmes)** : ajout de **LightGBM**, **Extra Trees** et **HistGradientBoosting** avec mesure systématique de la moyenne et de l'écart-type sur 5 plis. LightGBM obtient d'emblée le meilleur score baseline (`F1 = 0,9161 ± 0,0021`, `ROC-AUC = 0,9809`, `3,91 s`).
+3. **Optimisation à budget strictement égal (24 évaluations)** : Grid Search, Random Search, Optuna (TPE) et Algorithme génétique (DEAP) sont évalués à budget identique sur **XGBoost** et **LightGBM**, complétés par un **Ensemble Soft-Voting (XGBoost + LightGBM)**.
+4. **Validation croisée répétée 2×5 plis (10 plis) et tests de Wilcoxon** : les 11 configurations finales sont comparées sur les 10 mêmes plis appariés pour mesurer la stabilité et tester la significativité statistique ($\alpha = 0,05$).
+
+### 9.2 Comparaison statistique sur 10 plis
+
+**Tableau 8 : Comparaison sur validation croisée répétée 2×5 plis et tests de Wilcoxon appariés**
+
+| Modèle et stratégie | Accuracy | Précision | Rappel | F1-score (moy. ± std) | ROC-AUC | Wilcoxon vs Champion |
+|:---|:---:|:---:|:---:|:---:|:---:|:---:|
+| **LightGBM (Optuna TPE)** | **0,9212** | 0,8952 | 0,9431 | **0,9185 ± 0,0028** | **0,9820** | Champion |
+| Ensemble (XGB + LGBM Tuned) | 0,9211 | 0,8946 | 0,9435 | 0,9184 ± 0,0026 | 0,9820 | $p = 0,6250$ (n.s.) |
+| LightGBM (Random Search) | 0,9210 | 0,8960 | 0,9415 | 0,9182 ± 0,0024 | 0,9819 | $p = 0,3750$ (n.s.) |
+| LightGBM (DEAP GA) | 0,9210 | 0,8962 | 0,9411 | 0,9181 ± 0,0023 | 0,9819 | $p = 0,1934$ (n.s.) |
+| LightGBM (Grid Search) | 0,9203 | 0,8967 | 0,9388 | 0,9173 ± 0,0035 | 0,9816 | $p = 0,0195$ (sig.) |
+| XGBoost (DEAP GA) | 0,9198 | 0,8935 | 0,9419 | 0,9171 ± 0,0025 | 0,9813 | $p = 0,0039$ (sig.) |
+| XGBoost (Random Search) | 0,9197 | 0,8924 | 0,9430 | 0,9170 ± 0,0027 | 0,9814 | $p = 0,0020$ (sig.) |
+| XGBoost (Optuna TPE) | 0,9193 | 0,8893 | 0,9463 | 0,9169 ± 0,0029 | 0,9813 | $p = 0,0020$ (sig.) |
+| LightGBM (Baseline) | 0,9187 | 0,8872 | 0,9478 | 0,9165 ± 0,0024 | 0,9810 | $p = 0,0020$ (sig.) |
+| XGBoost (Grid Search) | 0,9192 | 0,8933 | 0,9408 | 0,9164 ± 0,0025 | 0,9812 | $p = 0,0020$ (sig.) |
+| XGBoost (Baseline) | 0,9185 | 0,8952 | 0,9363 | 0,9153 ± 0,0025 | 0,9806 | $p = 0,0020$ (sig.) |
+
+![Figure 8 : Convergence des 4 stratégies à budget égal (24 évaluations)](../figures/figure_pub_hpo_convergence.png)
+![Figure 9 : Distribution des F1-scores sur 10 plis](../figures/figure_pub_cv10_boxplot.png)
+
+### 9.3 Réglage de seuil (SOC), généralisation externe et classification multi-classes
+
+**Tableau 9 : Évaluation du modèle champion LightGBM (Optuna TPE) sur jeu holdout et partition externe officielle**
+
+| Jeu de test | Seuil ($\tau$) | Accuracy | Précision | Rappel | F1-score | FPR | ROC-AUC |
+|:---|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
+| Holdout isolé (18 472 flux) | 0,50 (défaut) | 92,42 % | 89,80 % | 94,63 % | 0,9215 | 9,55 % | 0,9837 |
+| Holdout isolé (18 472 flux) | 0,66 (SOC FPR ≤ 5 %) | 91,84 % | 94,34 % | 87,94 % | 0,9103 | 4,69 % | 0,9837 |
+| Partition externe officielle (48 353 flux) | 0,50 (défaut) | 82,05 % | 67,21 % | 94,08 % | 0,7840 | 24,32 % | 0,9595 |
+| Partition externe officielle (48 353 flux) | 0,66 (SOC calibré) | 87,48 % | 78,83 % | 87,29 % | 0,8284 | 12,42 % | 0,9595 |
+
+Le modèle champion améliore toutes les métriques sur le jeu holdout par rapport au modèle XGBoost initial (`Accuracy` : 92,42 % vs 91,99 % ; `F1` : 0,9215 vs 0,9175 ; `ROC-AUC` : 0,9837 vs 0,9824 ; `FPR` : 9,55 % vs 10,38 %). L'application du seuil SOC ($\tau = 0,66$, calibré uniquement sur les probabilités hors-pli d'entraînement) abaisse le FPR à **4,69 %** sur le holdout et améliore fortement la robustesse face au décalage de distribution sur la partition officielle (`F1` : 0,7840 → 0,8284 ; `FPR` : 24,32 % → 12,42 %).
+
+En classification multi-classes (10 classes : Normal + 9 familles `attack_cat`), LightGBM obtient **85,74 % d'accuracy**, un **F1 pondéré de 0,8535** et un **F1 macro de 0,6290** (`Normal` : 0,9248 ; `Exploits` : 0,8657 ; `Reconnaissance` : 0,8465 ; `Generic` : 0,8106 ; `Fuzzers` : 0,7354 ; `Backdoor` : 0,6102 ; `Shellcode` : 0,5602 ; `DoS` : 0,3875 ; `Worms` : 0,3125 ; `Analysis` : 0,2370). Enfin, l'analyse SHAP confirme l'apport direct de l'ingénierie de variables : `tcp_handshake_ratio` se place en 2e position d'importance globale (`|SHAP| = 0,834`), derrière `ackdat` (`1,704`) et devant `dload` (`0,727`) et `tcprtt` (`0,598`).
+
+![Figure 10 : Courbes ROC, Précision-Rappel et points de fonctionnement SOC](../figures/figure_pub_roc_pr_thresholds.png)
+![Figure 11 : Diagramme SHAP du modèle champion LightGBM](../figures/figure_pub_shap_summary.png)
 
 ---
 
@@ -321,4 +372,5 @@ Le passage de la régression logistique (F1 de 0,8720) à XGBoost avec ses param
 [9] F.-A. Fortin, F.-M. De Rainville, M.-A. Gardner, M. Parizeau et C. Gagné, « DEAP: evolutionary algorithms made easy », *Journal of Machine Learning Research*, vol. 13, 2012, p. 2171-2175.  
 [10] S. M. Lundberg et S.-I. Lee, « A unified approach to interpreting model predictions », *Advances in Neural Information Processing Systems (NeurIPS)*, vol. 30, 2017, p. 4765-4774.  
 [11] L. Breiman, « Random forests », *Machine Learning*, vol. 45, n° 1, 2001, p. 5-32.  
-[12] F. Pedregosa et al., « Scikit-learn: machine learning in Python », *Journal of Machine Learning Research*, vol. 12, 2011, p. 2825-2830.
+[12] F. Pedregosa et al., « Scikit-learn: machine learning in Python », *Journal of Machine Learning Research*, vol. 12, 2011, p. 2825-2830.  
+[13] G. Ke et al., « LightGBM: A highly efficient gradient boosting decision tree », *Advances in Neural Information Processing Systems (NeurIPS)*, vol. 30, 2017, p. 3146-3154.
