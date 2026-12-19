@@ -188,7 +188,7 @@
       "time_s": 3.91
     }
   },
-  "hpo_36_budget": {
+  "hpo_24_budget": {
     "XGBoost_GridSearch": {
       "best_f1": 0.9172459339022233,
       "best_params": {

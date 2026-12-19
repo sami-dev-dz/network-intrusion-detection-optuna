@@ -4,7 +4,7 @@ Projet de Data Mining (4e année Génie Logiciel, Université de Béjaïa) porta
 
 ## Principe du travail
 
-1. **Nettoyage et préparation** (`UNSW_NB15_training-set.parquet`, 175 341 lignes) : suppression de `id`, `attack_cat` et des 82 984 doublons → 92 357 flux uniques (52,9 % normal, 47,1 % attaque). Découpage stratifié 80 % entraînement (73 885) / 20 % test (18 472) avec `random_state=42`. Encodage One-Hot, standardisation et sélection de variables ajustés uniquement sur le train.
+1. **Nettoyage et préparation** (`UNSW_NB15_training-set.parquet`, 175 341 lignes — source officielle [UNSW-NB15 / ACCS](https://research.unsw.edu.au/projects/unsw-nb15-dataset)) : suppression de `id`, `attack_cat` et des 82 984 doublons → 92 357 flux uniques (52,9 % normal, 47,1 % attaque). Découpage stratifié 80 % entraînement (73 885) / 20 % test (18 472) avec `random_state=42`. Encodage One-Hot, standardisation et sélection de variables ajustés uniquement sur le train.
 2. **Baselines** : évaluation de 6 algorithmes par défaut (Régression logistique, SVM, KNN, Arbre de décision, Random Forest, XGBoost), puis ajout de LightGBM, Extra Trees et HistGradientBoosting.
 3. **Optimisation des hyperparamètres** : comparaison de 4 méthodes (Grid Search, Random Search, Optuna TPE, Algorithme génétique DEAP) en validation croisée stratifiée.
 4. **Évaluation finale et interprétabilité** : test sur le holdout isolé (18 472 flux) et sur la partition externe `UNSW_NB15_testing-set.parquet` (48 353 flux uniques), réglage du seuil de décision pour réduire les faux positifs, et analyse SHAP (*TreeExplainer*).
@@ -39,7 +39,9 @@ Trois nouveaux algorithmes ont été ajoutés aux baselines sur le jeu enrichi (
 | HistGradientBoosting | 0,9173 | 0,8853 | 0,9471 | 0,9151 ± 0,0022 | 0,9804 | 10,81 |
 | Extra Trees | 0,9118 | 0,8911 | 0,9259 | 0,9081 ± 0,0021 | 0,9727 | 11,29 |
 
-À budget égal (24 évaluations par méthode sur XGBoost et LightGBM), la comparaison sur 10 plis (validation croisée répétée 2×5) avec test de Wilcoxon donne **LightGBM (Optuna TPE)** comme modèle champion (`F1 = 0,9185 ± 0,0028`, significativement meilleur que toutes les variantes XGBoost, $p < 0,05$, et équivalent à l'Ensemble Soft-Voting XGB+LGBM qui obtient `0,9184 ± 0,0026`, $p = 0,6250$).
+À budget égal (24 évaluations par méthode sur XGBoost et LightGBM), la comparaison sur 10 plis (validation croisée répétée 2×5) retient **LightGBM (Optuna TPE)** (`F1 = 0,9185 ± 0,0028`, équivalent à l'Ensemble Soft-Voting XGB+LGBM à `0,9184 ± 0,0026`). Le réglage apporte un **gain réel mais faible** par rapport à XGBoost par défaut (`0,9153`) et XGBoost optimisé (`0,9170`–`0,9171`) ; les p-values de Wilcoxon ($p < 0,05$) restent indicatives car les plis d'une validation croisée répétée se chevauchent et tendent à rendre le test optimiste.
+
+**Analyse de généralisation (holdout vs partition externe) :** l'écart entre le jeu holdout (**92,42 %** d'accuracy, `FPR = 9,55 %` au seuil `0,50` ; `91,84 %` et `FPR = 4,69 %` au seuil `0,66`) et la partition externe officielle (**82,05 %** et `FPR = 24,32 %` au seuil `0,50`) met en évidence un **décalage de distribution** (65,4 % normal sur la partition externe contre 52,9 % sur le train). Le seuil SOC calibré sur CV ($\tau = 0,66$) atténue nettement cet effet en remontant l'accuracy externe à **87,48 %** (`F1 = 0,8284`) tout en réduisant le FPR de moitié (**12,42 %**, encore notable en production).
 
 | Jeu de test (LightGBM Optuna TPE) | Seuil | Accuracy | Précision | Rappel | F1 | FPR | ROC-AUC |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
@@ -65,8 +67,7 @@ En multi-classes (10 classes : Normal + 9 familles `attack_cat`), LightGBM attei
 │   ├── 02_preprocessing_and_baselines.ipynb # Étude initiale (11 expériences + SHAP)
 │   └── 03_publication_extension.ipynb       # Extension LightGBM, Wilcoxon, seuil, multi-classes
 ├── report/
-│   ├── Rapport_DataMining_NIDS.pdf          # Rapport final (PDF)
-│   └── RAPPORT_TECHNIQUE.md                 # Version Markdown du rapport
+│   └── Rapport_DataMining_NIDS.pdf          # Rapport final (PDF)
 ├── run_publication_experiments.py           # Script de l'extension expérimentale
 ├── results_publication.json                 # Résultats sauvegardés
 ├── predict.py                               # Script de prédiction

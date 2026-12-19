@@ -422,7 +422,7 @@ def main():
     hpo_results["LightGBM_DEAP"] = run_deap("lgb")
     print(f"  LightGBM DEAP GA     : F1={hpo_results['LightGBM_DEAP']['best_f1']:.4f} in {hpo_results['LightGBM_DEAP']['time_s']}s")
 
-    results["hpo_36_budget"] = hpo_results
+    results["hpo_24_budget"] = hpo_results
 
     print("STEP 4: REPEATED 2x5 STRATIFIED CV (10 FOLDS) + STATISTICAL TESTS + ENSEMBLE")
     rcv = RepeatedStratifiedKFold(n_splits=5, n_repeats=2, random_state=SEED)
@@ -483,7 +483,7 @@ def main():
             "p_value": float(pval),
             "significant_005": bool(pval < 0.05),
         }
-        sig = "SIGNIFICANT (p<0.05)" if pval < 0.05 else "n.s."
+        sig = "p<0.05 (indicatif)" if pval < 0.05 else "p>=0.05"
         print(f"  Wilcoxon {champion_name} vs {name:26s}: delta={diff.mean():+.4f}, p={pval:.4f} [{sig}]")
 
     results["repeated_cv_10fold"] = rcv_results
